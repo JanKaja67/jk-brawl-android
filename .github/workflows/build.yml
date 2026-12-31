@@ -1,0 +1,53 @@
+name: Build JK Menu Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java, Android SDK & NDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk unzip curl
+          mkdir -p /tmp/android-sdk/cmdline-tools
+          curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline.zip
+          unzip -q /tmp/cmdline.zip -d /tmp/android-sdk/cmdline-tools
+          mv /tmp/android-sdk/cmdline-tools/cmdline-tools /tmp/android-sdk/cmdline-tools/latest
+          export ANDROID_HOME=/tmp/android-sdk
+          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" > /dev/null
+
+      - name: Compile Java DEX
+        run: |
+          export ANDROID_HOME=/tmp/android-sdk
+          mkdir -p build/classes build/dex
+          javac -source 8 -target 8 \
+            -classpath "$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d build/classes com/jk/menu/JKOverlay.java
+          "$ANDROID_HOME/build-tools/34.0.0/d8" \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output build/dex \
+            build/classes/com/jk/menu/*.class
+          cp build/dex/classes.dex jkmenu.dex
+
+      - name: Compile native .so
+        run: |
+          export ANDROID_HOME=/tmp/android-sdk
+          NDK="$ANDROID_HOME/ndk/26.1.10909125"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++" \
+            -shared -fPIC -O2 -o libjkmenu.so jk_native.cpp
+          ls -la libjkmenu.so jkmenu.dex
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JKMenu-Android
+          path: |
+            libjkmenu.so
+            jkmenu.dex
