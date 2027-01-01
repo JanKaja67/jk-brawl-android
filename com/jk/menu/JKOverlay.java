@@ -5,10 +5,22 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
-import android.graphics.*;
-import android.os.*;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
-import android.view.*;
+import android.view.MotionEvent;
+import android.view.PixelCopy;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.util.*;
@@ -22,7 +34,6 @@ public class JKOverlay {
     static final Map<String, String> FR = new HashMap<>();
 
     static {
-        // Deutsch
         DE.put("JK MENU", "JK MENU");
         DE.put("v1.0 • Android", "v1.0 • Android");
         DE.put("Search features", "Features suchen");
@@ -176,7 +187,7 @@ public class JKOverlay {
         DE.put("Emote Chance", "Emote-Chance");
         DE.put("Emote X", "Emote X");
         DE.put("Emote Y", "Emote Y");
-        // Russian / Spanish / French – UI + Module
+
         RU.put("Main", "Главная"); RU.put("Combat", "Бой"); RU.put("Visual", "Визуал");
         RU.put("Utility", "Утилиты"); RU.put("Settings", "Настройки");
         RU.put("On", "Вкл"); RU.put("Off", "Выкл");
@@ -192,6 +203,7 @@ public class JKOverlay {
         RU.put("Watermark", "Водяной знак"); RU.put("Aim Line", "Линия прицела");
         RU.put("Strafe Assist", "Strafe"); RU.put("Tap Assist", "Tap Assist");
         RU.put("Auto Emote", "Auto Emote");
+
         ES.put("Main", "Main"); ES.put("Combat", "Combate"); ES.put("Visual", "Visual");
         ES.put("Utility", "Utility"); ES.put("Settings", "Ajustes");
         ES.put("On", "On"); ES.put("Off", "Off");
@@ -207,6 +219,7 @@ public class JKOverlay {
         ES.put("Watermark", "Marca de agua"); ES.put("Aim Line", "Línea de mira");
         ES.put("Strafe Assist", "Strafe"); ES.put("Tap Assist", "Tap Assist");
         ES.put("Auto Emote", "Auto Emote");
+
         FR.put("Main", "Main"); FR.put("Combat", "Combat"); FR.put("Visual", "Visuel");
         FR.put("Utility", "Utilitaire"); FR.put("Settings", "Paramètres");
         FR.put("On", "On"); FR.put("Off", "Off");
@@ -360,14 +373,12 @@ public class JKOverlay {
         void buildModules() {
             modules.clear();
 
-            // General
             Module gen = add("general", "General", "", 10, "main", true);
             gen.settings.add(toggle("Master Enable", "Global switch", true));
             gen.settings.add(toggle("Safe Mode", "Reduces speed/chance", false));
             gen.settings.add(toggle("Start Minimized", "Menu starts closed", false));
             gen.settings.add(toggle("Show Menu on Start", "Open menu on launch", true));
 
-            // Combat
             Module dodge = add("autododge", "Auto Dodge", "Dodges enemy shots", 0, "combat", true);
             dodge.settings.add(slider("Dodge Chance", "Probability", 0, 100, 100, "%"));
             dodge.settings.add(slider("Reaction Time", "Delay before dodge", 0, 300, 0, " ms"));
@@ -440,7 +451,6 @@ public class JKOverlay {
             hyp.settings.add(slider("Tap Y", "Button Y percent", 0, 100, 65, "%"));
             hyp.settings.add(slider("Hold Time", "Tap hold duration", 10, 300, 50, " ms"));
 
-            // Visual
             Module cross = add("crosshair", "Crosshair", "Custom center crosshair", 2, "visual", true);
             cross.settings.add(slider("Crosshair Size", "Size percent", 10, 100, 45, "%"));
             cross.settings.add(slider("Crosshair Opacity", "Opacity", 10, 100, 90, "%"));
@@ -500,7 +510,6 @@ public class JKOverlay {
             al.settings.add(slider("Aim Line Length", "Length", 10, 100, 100, "%"));
             al.settings.add(choice("Aim Line Color", "Color", new String[]{"red","cyan","yellow"}, "red"));
 
-            // Utility
             Module strafe = add("strafe", "Strafe Assist", "Auto strafe movement", 7, "utility", false);
             strafe.settings.add(slider("Strafe Speed", "Speed", 10, 100, 55, "%"));
             strafe.settings.add(slider("Strafe Interval", "Interval", 50, 500, 150, " ms"));
@@ -520,7 +529,6 @@ public class JKOverlay {
             emote.settings.add(slider("Emote X", "Button X percent", 0, 100, 85, "%"));
             emote.settings.add(slider("Emote Y", "Button Y percent", 0, 100, 15, "%"));
 
-            // Settings
             Module cfg = add("config", "Settings", "Language, theme, scale", 10, "settings", true);
             cfg.settings.add(choice("Language", "UI language", new String[]{"en","de","ru","es","fr"}, currentLang));
             cfg.settings.add(choice("Theme", "Menu theme", new String[]{"purple","midnight","crimson","toxic","mono","ocean","sunset"}, themeKey));
@@ -541,7 +549,6 @@ public class JKOverlay {
                     }
                 }
             }
-            // sync language/theme settings
             Setting ls = setting("Language");
             if (ls != null) ls.choiceVal = currentLang;
             Setting ts = setting("Theme");
@@ -732,9 +739,7 @@ public class JKOverlay {
                     for (float[] p : enemies) {
                         float d = (float) Math.hypot(p[0] - 0.5f, p[1] - 0.5f);
                         if (d >= minD && d <= maxD) {
-                            if ("center".equals(settingChoice(st, "Dodge Priority"))) {
-                                if (d < bestD) { bestD = d; best = p; }
-                            } else if (d < bestD) { bestD = d; best = p; }
+                            if (d < bestD) { bestD = d; best = p; }
                         }
                     }
                     if (best != null) {
@@ -753,12 +758,16 @@ public class JKOverlay {
                             }
                             float dist = st.val("Dodge Distance") / 100f;
                             float str = st.val("Dodge Strength") / 100f;
-                            float jx = 0.16f, jy = 0.80f;
-                            float tx = jx + dx * 0.12f * dist;
-                            float ty = jy + dy * 0.12f * dist;
-                            long dur = Math.max(35L, (long) (160 - 110 * str));
-                            long react = (long) (st.val("Reaction Time") * (safe ? 1.5 : 1));
-                            handler.postDelayed(() -> ctrl.dispatchSwipe(jx, jy, tx, ty, dur), Math.max(0L, react));
+                            final float jx = 0.16f, jy = 0.80f;
+                            final float tx = jx + dx * 0.12f * dist;
+                            final float ty = jy + dy * 0.12f * dist;
+                            final long dur = Math.max(35L, (long) (160 - 110 * str));
+                            final long react = (long) (st.val("Reaction Time") * (safe ? 1.5 : 1));
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.dispatchSwipe(jx, jy, tx, ty, dur);
+                                }
+                            }, Math.max(0L, react));
                         }
                     }
                 }
@@ -789,18 +798,26 @@ public class JKOverlay {
                             }
                             lastEnemy = new float[]{best[0], best[1]};
                             float str = st.val("Aim Strength") / 100f;
-                            float jx = 0.82f, jy = 0.80f;
+                            final float jx = 0.82f, jy = 0.80f;
                             float dx = ax - jx, dy = ay - jy;
                             float len = (float) Math.hypot(dx, dy);
                             if (len < 0.01f) len = 1f;
                             dx /= len; dy /= len;
-                            float tx = jx + dx * 0.12f * (0.4f + 0.6f * str);
-                            float ty = jy + dy * 0.12f * (0.4f + 0.6f * str);
-                            long dur = Math.max(40L, (long) (140 - 90 * (st.val("Smoothness") / 100f)));
-                            final float ftx = tx, fty = ty;
-                            handler.postDelayed(() -> ctrl.dispatchSwipe(0.82f, 0.80f, ftx, fty, dur), Math.max(0L, react));
+                            final float tx = jx + dx * 0.12f * (0.4f + 0.6f * str);
+                            final float ty = jy + dy * 0.12f * (0.4f + 0.6f * str);
+                            final long dur = Math.max(40L, (long) (140 - 90 * (st.val("Smoothness") / 100f)));
+                            final long reactFinal = react;
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.dispatchSwipe(0.82f, 0.80f, tx, ty, dur);
+                                }
+                            }, Math.max(0L, reactFinal));
                             if (st.bool("Double Tap")) {
-                                handler.postDelayed(() -> ctrl.dispatchSwipe(0.82f, 0.80f, ftx, fty, dur), react + 120);
+                                handler.postDelayed(new Runnable() {
+                                    @Override public void run() {
+                                        ctrl.dispatchSwipe(0.82f, 0.80f, tx, ty, dur);
+                                    }
+                                }, reactFinal + 120);
                             }
                         }
                     }
@@ -822,14 +839,18 @@ public class JKOverlay {
                         float chance = st.val("Silent Chance") / 100f;
                         if (chance >= 1f || Math.random() <= chance) {
                             lastSilent = now;
-                            float jx = 0.82f, jy = 0.80f;
+                            final float jx = 0.82f, jy = 0.80f;
                             float dx = best[0] - jx, dy = best[1] - jy;
                             float len = (float) Math.hypot(dx, dy);
                             if (len < 0.01f) len = 1f;
                             dx /= len; dy /= len;
-                            float tx = jx + dx * 0.12f * 0.7f;
-                            float ty = jy + dy * 0.12f * 0.7f;
-                            handler.postDelayed(() -> ctrl.dispatchSwipe(0.82f, 0.80f, tx, ty, 120), 0);
+                            final float tx = jx + dx * 0.12f * 0.7f;
+                            final float ty = jy + dy * 0.12f * 0.7f;
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.dispatchSwipe(0.82f, 0.80f, tx, ty, 120);
+                                }
+                            }, 0);
                         }
                     }
                 }
@@ -846,11 +867,15 @@ public class JKOverlay {
                         float chance = (st.val("Attack Chance") / 100f) * (safe ? 0.5f : 1f);
                         if (chance >= 1f || Math.random() <= chance) {
                             lastAttack = now;
-                            long delay = (long) st.val("Attack Delay");
-                            float nx = st.val("Tap X") / 100f;
-                            float ny = st.val("Tap Y") / 100f;
-                            long hold = (long) st.val("Hold Time");
-                            handler.postDelayed(() -> ctrl.performTap(nx, ny, hold), Math.max(0L, delay));
+                            final long delay = (long) st.val("Attack Delay");
+                            final float nx = st.val("Tap X") / 100f;
+                            final float ny = st.val("Tap Y") / 100f;
+                            final long hold = (long) st.val("Hold Time");
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.performTap(nx, ny, hold);
+                                }
+                            }, Math.max(0L, delay));
                         }
                     }
                 }
@@ -868,10 +893,14 @@ public class JKOverlay {
                         float chance = st.val("Super Chance") / 100f;
                         if (chance >= 1f || Math.random() <= chance) {
                             lastSuper = now;
-                            float nx = st.val("Tap X") / 100f;
-                            float ny = st.val("Tap Y") / 100f;
-                            long hold = (long) st.val("Hold Time");
-                            handler.postDelayed(() -> ctrl.performTap(nx, ny, hold), 0);
+                            final float nx = st.val("Tap X") / 100f;
+                            final float ny = st.val("Tap Y") / 100f;
+                            final long hold = (long) st.val("Hold Time");
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.performTap(nx, ny, hold);
+                                }
+                            }, 0);
                         }
                     }
                 }
@@ -888,10 +917,14 @@ public class JKOverlay {
                         float chance = st.val("Gadget Chance") / 100f;
                         if (chance >= 1f || Math.random() <= chance) {
                             lastGadget = now;
-                            float nx = st.val("Tap X") / 100f;
-                            float ny = st.val("Tap Y") / 100f;
-                            long hold = (long) st.val("Hold Time");
-                            handler.postDelayed(() -> ctrl.performTap(nx, ny, hold), 0);
+                            final float nx = st.val("Tap X") / 100f;
+                            final float ny = st.val("Tap Y") / 100f;
+                            final long hold = (long) st.val("Hold Time");
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.performTap(nx, ny, hold);
+                                }
+                            }, 0);
                         }
                     }
                 }
@@ -908,10 +941,14 @@ public class JKOverlay {
                         float chance = st.val("Hyper Chance") / 100f;
                         if (chance >= 1f || Math.random() <= chance) {
                             lastHyper = now;
-                            float nx = st.val("Tap X") / 100f;
-                            float ny = st.val("Tap Y") / 100f;
-                            long hold = (long) st.val("Hold Time");
-                            handler.postDelayed(() -> ctrl.performTap(nx, ny, hold), 0);
+                            final float nx = st.val("Tap X") / 100f;
+                            final float ny = st.val("Tap Y") / 100f;
+                            final long hold = (long) st.val("Hold Time");
+                            handler.postDelayed(new Runnable() {
+                                @Override public void run() {
+                                    ctrl.performTap(nx, ny, hold);
+                                }
+                            }, 0);
                         }
                     }
                 }
@@ -925,15 +962,19 @@ public class JKOverlay {
                     lastStrafe = now;
                     float speed = st.val("Strafe Speed") / 100f;
                     float dist = st.val("Strafe Distance") / 100f;
-                    float jx = 0.16f, jy = 0.80f;
+                    final float jx = 0.16f, jy = 0.80f;
                     boolean left = strafeDir;
                     strafeDir = !strafeDir;
                     if ("random".equals(settingChoice(st, "Strafe Mode"))) left = Math.random() < 0.5;
                     float dx = left ? -1f : 1f;
-                    float tx = jx + dx * 0.12f * dist;
-                    float ty = jy;
-                    long dur = Math.max(40L, (long) (120 - 60 * speed));
-                    handler.postDelayed(() -> ctrl.dispatchSwipe(jx, jy, tx, ty, dur), 0);
+                    final float tx = jx + dx * 0.12f * dist;
+                    final float ty = jy;
+                    final long dur = Math.max(40L, (long) (120 - 60 * speed));
+                    handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            ctrl.dispatchSwipe(jx, jy, tx, ty, dur);
+                        }
+                    }, 0);
                 }
             }
 
@@ -945,9 +986,13 @@ public class JKOverlay {
                     float chance = st.val("Emote Chance") / 100f;
                     if (chance >= 1f || Math.random() <= chance) {
                         lastEmote = now;
-                        float nx = st.val("Emote X") / 100f;
-                        float ny = st.val("Emote Y") / 100f;
-                        handler.postDelayed(() -> ctrl.performTap(nx, ny, 50), 0);
+                        final float nx = st.val("Emote X") / 100f;
+                        final float ny = st.val("Emote Y") / 100f;
+                        handler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                ctrl.performTap(nx, ny, 50);
+                            }
+                        }, 0);
                     }
                 }
             }
@@ -1031,9 +1076,11 @@ public class JKOverlay {
                 if (captureBuf == null || captureBuf.getWidth() != sw || captureBuf.getHeight() != sh)
                     captureBuf = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
                 engine.scanning = true;
-                PixelCopy.request(win, captureBuf, copyResult -> {
-                    engine.scanning = false;
-                    if (copyResult == PixelCopy.SUCCESS) engine.processBitmap(captureBuf);
+                PixelCopy.request(win, captureBuf, new PixelCopy.OnPixelCopyFinishedListener() {
+                    @Override public void onPixelCopyFinished(int copyResult) {
+                        engine.scanning = false;
+                        if (copyResult == PixelCopy.SUCCESS) engine.processBitmap(captureBuf);
+                    }
                 }, engine.handler);
             } catch (Throwable t) { engine.scanning = false; }
         }
@@ -1042,33 +1089,43 @@ public class JKOverlay {
             try {
                 Store st = store;
                 Module tapM = st.mod("tapassist");
-                long delay = 0, hold = holdMs;
+                long delayTmp = 0;
+                long holdTmp = holdMs;
                 int mult = 1;
                 if (tapM != null && tapM.enabled) {
-                    delay = (long) st.val("Tap Delay");
+                    delayTmp = (long) st.val("Tap Delay");
                     mult = Math.max(1, (int) st.val("Tap Multiplier"));
-                    hold = (long) st.val("Tap Hold");
+                    holdTmp = (long) st.val("Tap Hold");
                 }
+                final long delay = delayTmp;
+                final long hold = holdTmp;
                 final View target = getGameView();
                 if (target == null) return;
                 final int w = target.getWidth(), h = target.getHeight();
                 if (w < 10 || h < 10) return;
                 final float x = nx * w, y = ny * h;
-                for (int i = 0; i < mult; i++) {
+                final int count = Math.max(1, mult);
+                for (int i = 0; i < count; i++) {
                     final long extra = i * 80L;
-                    engine.handler.postDelayed(() -> {
-                        try {
-                            long downTime = SystemClock.uptimeMillis();
-                            MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
-                            target.dispatchTouchEvent(down); down.recycle();
-                            engine.handler.postDelayed(() -> {
-                                try {
-                                    long now = SystemClock.uptimeMillis();
-                                    MotionEvent up = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_UP, x, y, 0);
-                                    target.dispatchTouchEvent(up); up.recycle();
-                                } catch (Throwable ignored) {}
-                            }, hold);
-                        } catch (Throwable ignored) {}
+                    engine.handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                final long downTime = SystemClock.uptimeMillis();
+                                MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                                target.dispatchTouchEvent(down);
+                                down.recycle();
+                                engine.handler.postDelayed(new Runnable() {
+                                    @Override public void run() {
+                                        try {
+                                            long now = SystemClock.uptimeMillis();
+                                            MotionEvent up = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_UP, x, y, 0);
+                                            target.dispatchTouchEvent(up);
+                                            up.recycle();
+                                        } catch (Throwable ignored) {}
+                                    }
+                                }, hold);
+                            } catch (Throwable ignored) {}
+                        }
                     }, Math.max(0L, delay) + extra);
                 }
             } catch (Throwable ignored) {}
@@ -1088,22 +1145,26 @@ public class JKOverlay {
                 for (int i = 1; i <= steps; i++) {
                     final float t = i / (float) steps;
                     final long delay = (long) (durMs * t);
-                    engine.handler.postDelayed(() -> {
-                        try {
-                            long now = SystemClock.uptimeMillis();
-                            float x = x1 + (x2 - x1) * t;
-                            float y = y1 + (y2 - y1) * t;
-                            MotionEvent ev = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, x, y, 0);
-                            target.dispatchTouchEvent(ev); ev.recycle();
-                        } catch (Throwable ignored) {}
+                    engine.handler.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            try {
+                                long now = SystemClock.uptimeMillis();
+                                float x = x1 + (x2 - x1) * t;
+                                float y = y1 + (y2 - y1) * t;
+                                MotionEvent ev = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_MOVE, x, y, 0);
+                                target.dispatchTouchEvent(ev); ev.recycle();
+                            } catch (Throwable ignored) {}
+                        }
                     }, delay);
                 }
-                engine.handler.postDelayed(() -> {
-                    try {
-                        long now = SystemClock.uptimeMillis();
-                        MotionEvent ev = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_UP, x2, y2, 0);
-                        target.dispatchTouchEvent(ev); ev.recycle();
-                    } catch (Throwable ignored) {}
+                engine.handler.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            long now = SystemClock.uptimeMillis();
+                            MotionEvent ev = MotionEvent.obtain(downTime, now, MotionEvent.ACTION_UP, x2, y2, 0);
+                            target.dispatchTouchEvent(ev); ev.recycle();
+                        } catch (Throwable ignored) {}
+                    }
                 }, durMs + 10);
             } catch (Throwable ignored) {}
         }
@@ -1116,13 +1177,17 @@ public class JKOverlay {
                 new AlertDialog.Builder(activity)
                         .setTitle(tr("Search features"))
                         .setView(et)
-                        .setPositiveButton("OK", (d, w) -> {
-                            searchFilter = et.getText().toString().toLowerCase(Locale.ROOT);
-                            if (view != null) { view.rebuildLayout(); view.invalidate(); }
+                        .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface d, int w) {
+                                searchFilter = et.getText().toString().toLowerCase(Locale.ROOT);
+                                if (view != null) { view.rebuildLayout(); view.invalidate(); }
+                            }
                         })
-                        .setNegativeButton("Clear", (d, w) -> {
-                            searchFilter = "";
-                            if (view != null) { view.rebuildLayout(); view.invalidate(); }
+                        .setNegativeButton("Clear", new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface d, int w) {
+                                searchFilter = "";
+                                if (view != null) { view.rebuildLayout(); view.invalidate(); }
+                            }
                         }).show();
             } catch (Throwable ignored) {}
         }
