@@ -18,9 +18,7 @@ import java.util.*;
 
 public class JKOverlay {
 
-    static {
-        System.loadLibrary("jkmenu");
-    }
+    private static JKController gController;
 
     private static JKController gController;
 
