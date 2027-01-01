@@ -20,7 +20,6 @@ public class JKOverlay {
 
     private static JKController gController;
 
-    private static JKController gController;
 
     public static void attach(final Activity activity) {
         if (activity == null) return;
